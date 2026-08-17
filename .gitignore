@@ -50,3 +50,4 @@ onemli2.md
 .DS_Store
 Thumbs.db
 Makale/
+.logs/
