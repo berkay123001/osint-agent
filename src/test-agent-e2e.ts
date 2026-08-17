@@ -10,12 +10,13 @@ import { parseGithubGpgKey, formatGpgResult } from './tools/gpgParserTool.js'
 import { waybackSearch, formatWaybackResult } from './tools/waybackTool.js'
 import { webFetch } from './tools/webFetchTool.js'
 import { writeOsintToGraph, getConnections, getGraphStats, closeNeo4j } from './lib/neo4j.js'
+import { OPENROUTER_MODEL, withProviderRouting } from './lib/openrouterRouting.js'
 
 const client = new OpenAI({
   apiKey: process.env.OPENROUTER_API_KEY,
   baseURL: 'https://openrouter.ai/api/v1',
 })
-const MODEL = 'qwen/qwen3.6-plus-preview:free'
+const MODEL = OPENROUTER_MODEL
 
 const tools: OpenAI.Chat.ChatCompletionTool[] = [
   {
@@ -77,7 +78,7 @@ async function testScenario(
   console.log(chalk.cyan.bold(`\n━━━ ${name} ━━━`))
   console.log(chalk.gray(`User: "${userMessage}"`))
 
-  const response = await client.chat.completions.create({
+  const response = await client.chat.completions.create(withProviderRouting({
     model: MODEL,
     messages: [
       { role: 'system', content: 'You are an OSINT assistant. Use tools when needed.' },
@@ -86,7 +87,7 @@ async function testScenario(
     tools,
     tool_choice: 'auto',
     max_tokens: 512,
-  })
+  }))
 
   const msg = response.choices[0].message
   if (!msg.tool_calls || msg.tool_calls.length === 0) {

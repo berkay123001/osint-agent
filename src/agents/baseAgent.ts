@@ -11,24 +11,23 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import type { Message, AgentConfig, AgentResult } from './types.js';
 import { BloomFilter } from '../lib/bloomFilter.js';
+import { OPENROUTER_MODEL, withProviderRouting } from '../lib/openrouterRouting.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const DEFAULT_MODEL = 'kwaipilot/kat-coder-pro-v2';
-const SUPERVISOR_MODEL = 'qwen/qwen3.6-plus';
+const DEFAULT_MODEL = OPENROUTER_MODEL;
+const SUPERVISOR_MODEL = OPENROUTER_MODEL;
 export { DEFAULT_MODEL, SUPERVISOR_MODEL };
 
-// Fallback models — tried sequentially on content filter (PII) or rate limit errors
+// Fallback models — tried sequentially on content filter (PII) or rate limit errors.
+// Tek model + tek provider politikası: hepsi deepseek/deepseek-v4-flash-0731 @ Baidu.
 const FALLBACK_MODELS = [
-  'qwen/qwen3.6-plus',
-  'minimax/minimax-m2.5',
-  'google/gemini-2.0-flash-001',
-  'deepseek/deepseek-chat-v3-0324',
+  OPENROUTER_MODEL,
 ];
 
 const DEFAULT_MAX_TOOL_CALLS = 30;
-const DEFAULT_MAX_TOKENS = 32768; // Generous budget for Qwen3 thinking tokens
+const DEFAULT_MAX_TOKENS = 32768; // Generous budget for reasoning tokens
 
 const client = new OpenAI({
   apiKey: process.env.OPENROUTER_API_KEY,
@@ -337,7 +336,7 @@ export async function runAgentLoop(
     const attempt = ++completionAttempt;
 
     try {
-      const completion = (await _client.chat.completions.create(request) as ChatCompletion);
+      const completion = (await _client.chat.completions.create(withProviderRouting(request)) as ChatCompletion);
       const telemetry = buildLLMTelemetryEvent({
         agent: config.name,
         phase: meta.phase,
@@ -421,7 +420,7 @@ export async function runAgentLoop(
 
       // Alibaba content filter — switch to fallback model when PII content is detected
       if (msg.includes('DataInspectionFailed') || msg.includes('inappropriate content')) {
-        const fallbackModel = FALLBACK_MODELS[0]; // Gemini
+        const fallbackModel = FALLBACK_MODELS[0];
         logger.warn('AGENT', `[${config.name}] Alibaba content filter → switching to ${fallbackModel} model...`);
         try {
           response = await createTrackedCompletion({

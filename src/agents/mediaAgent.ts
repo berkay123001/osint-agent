@@ -7,6 +7,7 @@ import { writeFile, mkdir } from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { emitProgress } from '../lib/progressEmitter.js';
+import { OPENROUTER_MODEL } from '../lib/openrouterRouting.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -42,8 +43,8 @@ async function saveKnowledgeFromHistory(history: Message[], query: string): Prom
   md += `**Query:** ${query}\n**Date:** ${new Date().toISOString()}\n**Total tool calls:** ${calls.length}\n\n---\n\n`;
   const emoji: Record<string, string> = {
     extract_metadata: '🏷️', reverse_image_search: '🖼️', compare_images_phash: '🔢',
-    fact_check_to_graph: '✔️', wayback_search: '🕰️', web_fetch: '📄',
-    scrape_profile: '👁️', search_web: '🌐',
+    auto_visual_intel: '🧠', fact_check_to_graph: '✔️', wayback_search: '🕰️',
+    web_fetch: '📄', scrape_profile: '👁️', search_web: '🌐',
   };
   for (const [toolName, toolCalls] of Object.entries(groups)) {
     md += `## ${emoji[toolName] ?? '🔧'} ${toolName} (${toolCalls.length} calls)\n\n`;
@@ -79,9 +80,9 @@ const MEDIA_TOOLS = [
 
 export const mediaAgentConfig: AgentConfig = {
   name: 'MediaAgent',
-  model: 'deepseek/deepseek-v4-pro',
+  model: OPENROUTER_MODEL,
   maxToolCalls: 25,          // Slow down context growth — raw HTML/Markdown outputs can be very long
-  maxEmptyRetries: 3,        // Qwen thinking can end and return empty after long tool chains
+  maxEmptyRetries: 3,        // Model can end thinking and return empty after long tool chains
   tools: tools.filter((t: any) => t.type === 'function' && MEDIA_TOOLS.includes(t.function.name)),
   executeTool: executeTool,
   systemPrompt: `# IDENTITY
@@ -98,10 +99,10 @@ Your task: Analyze images, search archives, investigate claim accuracy, and repo
 
 # RESEARCH STRATEGY
 
-**When an image is provided:**
-1. reverse_image_search → find source
+**When an image or profile photo is provided:**
+1. auto_visual_intel → PREFERRED: runs DeepFace (Facenet) face analysis + reverse image search + cross-platform face matching in one call. Use this FIRST for any reverse image / face investigation — it is faster and more accurate than calling individual tools.
 2. extract_metadata → EXIF analysis
-3. compare_images_phash → manipulation check
+3. compare_images_phash → pixel-level manipulation check (use ONLY as supplementary evidence, NOT as primary face matching — DeepFace/Facenet is superior for face recognition)
 
 **When a news/claim is provided:**
 1. Fetch EACH URL from context individually with web_fetch — do not rely on Supervisor summary

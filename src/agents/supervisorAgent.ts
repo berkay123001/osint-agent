@@ -14,6 +14,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { obsidianWrite } from '../tools/obsidianTool.js';
 import { emitProgress } from '../lib/progressEmitter.js';
+import { OPENROUTER_MODEL } from '../lib/openrouterRouting.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -249,7 +250,7 @@ async function supervisorExecuteTool(name: string, args: Record<string, string>)
 
 export const supervisorAgentConfig: AgentConfig = {
   name: 'Supervisor',
-  model: 'qwen/qwen3.6-plus',
+  model: OPENROUTER_MODEL,
   maxTokens: 32768, // Large sub-agent reports + thinking tokens need a generous budget
   maxToolCalls: 90, // Complex multi-agent tasks: 3+ sub-agent delegations × retries + report + graph ops
   tools: supervisorMetaTools,

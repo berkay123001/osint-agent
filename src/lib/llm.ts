@@ -1,6 +1,7 @@
 import OpenAI from 'openai'
+import { OPENROUTER_MODEL, withProviderRouting } from './openrouterRouting.js'
 
-const MODEL = 'minimax/minimax-m2.7'
+const MODEL = OPENROUTER_MODEL
 
 const client = new OpenAI({
   apiKey: process.env.OPENROUTER_API_KEY,
@@ -12,18 +13,18 @@ export interface LLMResponse {
 }
 
 export async function llmGenerate(prompt: string): Promise<LLMResponse> {
-  const completion = await client.chat.completions.create({
+  const completion = await client.chat.completions.create(withProviderRouting({
     model: MODEL,
     messages: [{ role: 'user', content: prompt }],
     max_tokens: 2048,
-  })
+  }))
 
   const text = completion.choices[0]?.message?.content || ''
   return { text }
 }
 
 export async function llmGenerateJSON<T>(prompt: string): Promise<T | null> {
-  const completion = await client.chat.completions.create({
+  const completion = await client.chat.completions.create(withProviderRouting({
     model: MODEL,
     messages: [
       {
@@ -34,7 +35,7 @@ export async function llmGenerateJSON<T>(prompt: string): Promise<T | null> {
     ],
     max_tokens: 2048,
     response_format: { type: 'json_object' },
-  })
+  }))
 
   const text = completion.choices[0]?.message?.content || ''
   try {

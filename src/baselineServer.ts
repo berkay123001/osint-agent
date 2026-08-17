@@ -16,6 +16,7 @@
 import 'dotenv/config';
 import { emitProgress, progressEmitter } from './lib/progressEmitter.js';
 import { formatLLMTelemetryLine, type LLMTelemetryEvent } from './lib/llmTelemetry.js';
+import { OPENROUTER_MODEL } from './lib/openrouterRouting.js';
 
 process.env.LOG_LEVEL = 'ERROR';
 console.log   = (...a: unknown[]) => emitProgress(a.map(String).join(' '));
@@ -230,7 +231,7 @@ function makeConfig(): AgentConfig {
     systemPrompt: SYSTEM_PROMPT,
     tools: baselineTools,
     executeTool,
-    model: process.env.BASELINE_MODEL || 'qwen/qwen3.6-plus',
+    model: process.env.BASELINE_MODEL || OPENROUTER_MODEL,
     maxToolCalls: 40,
   };
 }
@@ -329,7 +330,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  const model = process.env.BASELINE_MODEL || 'deepseek/deepseek-v4-pro';
+  const model = process.env.BASELINE_MODEL || OPENROUTER_MODEL;
   process.stderr.write(`\n🧪 OSINT Baseline Agent API: http://localhost:${PORT}\n`);
   process.stderr.write(`   Tools: ${baselineTools.length}/${allTools.length} (graph/obsidian excluded)\n`);
   process.stderr.write(`   Model: ${model}\n`);

@@ -7,6 +7,7 @@ import { writeFile, mkdir } from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { emitProgress } from '../lib/progressEmitter.js';
+import { OPENROUTER_MODEL } from '../lib/openrouterRouting.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -93,7 +94,7 @@ const ACADEMIC_TOOLS = [
 
 export const academicAgentConfig: AgentConfig = {
   name: 'AcademicAgent',
-  model: 'deepseek/deepseek-v4-pro',
+  model: OPENROUTER_MODEL,
   maxToolCalls: 30,
   tools: tools.filter((t: any) => t.type === 'function' && ACADEMIC_TOOLS.includes(t.function.name)),
   executeTool: executeTool,

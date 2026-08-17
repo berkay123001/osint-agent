@@ -7,6 +7,7 @@ import { appendFile, mkdir } from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import type { Message } from './types.js';
+import { OPENROUTER_MODEL, withProviderRouting } from '../lib/openrouterRouting.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -31,11 +32,11 @@ function getClient(): OpenAI {
   return client;
 }
 
-const STRATEGY_MODEL = 'qwen/qwen3.6-plus';
+const STRATEGY_MODEL = OPENROUTER_MODEL;
 
+// Tek model + tek provider politikası: fallback zinciri de aynı modeli kullanır.
 const STRATEGY_FALLBACKS = [
-  'qwen/qwen3.6-plus',
-  'deepseek/deepseek-v3.2',
+  OPENROUTER_MODEL,
 ];
 
 const MAX_RETRIES = 2;
@@ -427,11 +428,11 @@ export class StrategySession {
     for (const model of modelsToTry) {
       for (let retry = 0; retry < MAX_RETRIES; retry++) {
         try {
-          const response = (await getClient().chat.completions.create({
+          const response = (await getClient().chat.completions.create(withProviderRouting({
             model,
             messages: this.history,
             max_tokens: 10000,
-          })) as ChatCompletion;
+          }))) as ChatCompletion;
 
           const telemetry = buildLLMTelemetryEvent({
             agent: 'StrategyAgent',

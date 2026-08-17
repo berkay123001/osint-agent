@@ -36,7 +36,7 @@ npm install
 
 ### 2. Configure
 
-The only strictly required credential is an OpenRouter API key. Any free-tier model on OpenRouter works (e.g. `qwen/qwen-2.5-7b-instruct:free`).
+The only strictly required credential is an OpenRouter API key. Every agent runs on `deepseek/deepseek-v4-flash-0731`, pinned to the **Baidu** provider endpoint (`provider.only: ['baidu']`, no fallbacks). Model and provider live in one place: `src/lib/openrouterRouting.ts`.
 
 ```bash
 cp .env.example .env
@@ -268,8 +268,8 @@ npm run chat           # developer mode
         ║   G . U . A . R . D   ║
         ╚════════════════════════╝
 
-  Supervisor : minimax/minimax-m2.7
-  Sub-agents : qwen/qwen3.5-flash-02-23
+  Supervisor : deepseek/deepseek-v4-flash-0731 @ baidu
+  Sub-agents : deepseek/deepseek-v4-flash-0731 @ baidu
 
   Commands: /reset · /history · /resume · exit
 

@@ -51,8 +51,7 @@ test('buildStrategySystemPrompt includes only the selected agent review rubric',
 
 test('getStrategyModelsToTry keeps a deduplicated fallback chain', () => {
   assert.deepEqual(getStrategyModelsToTry(), [
-    'qwen/qwen3.6-plus',
-    'deepseek/deepseek-v3.2',
+    'deepseek/deepseek-v4-flash-0731',
   ]);
 });
 

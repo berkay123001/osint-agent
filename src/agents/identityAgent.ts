@@ -7,6 +7,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { emitProgress } from '../lib/progressEmitter.js';
 import { findUnexploredPivots, formatUnexploredPivots } from '../lib/pivotAnalyzer.js';
+import { OPENROUTER_MODEL } from '../lib/openrouterRouting.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -110,7 +111,7 @@ Which tools were called, what was found`;
 
 export const identityAgentConfig: AgentConfig = {
   name: 'IdentityAgent',
-  model: 'deepseek/deepseek-v4-pro',
+  model: OPENROUTER_MODEL,
   tools: tools.filter((t: any) => t.type === 'function' && IDENTITY_TOOLS.includes(t.function.name)),
   executeTool: executeTool,
   maxToolCalls: 40,

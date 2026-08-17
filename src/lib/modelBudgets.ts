@@ -40,6 +40,17 @@ const MODEL_BUDGETS: Array<{ prefix: string; policy: PromptBudgetPolicy }> = [
     },
   },
   {
+    // deepseek/deepseek-v4-flash-0731 @ Baidu: 1.048.576 token bağlam
+    prefix: 'deepseek/deepseek-v4-flash-0731',
+    policy: {
+      maxPromptChars: 120_000,
+      maxMemoryChars: 12_000,
+      maxRecentChars: 96_000,
+      maxEpisodePreviewChars: 220,
+      maxRecentUnits: 22,
+    },
+  },
+  {
     prefix: 'qwen/qwen3.6-plus',
     policy: {
       maxPromptChars: 120_000,

@@ -75,6 +75,12 @@ const MODEL_METADATA: Record<string, ModelTelemetryMeta> = {
   'minimax/minimax-m2.1': {
     contextLimit: 196608,
   },
+  // Baidu (baidu/fp8) endpoint — %43 indirimli fiyat, 1.048.576 token bağlam
+  'deepseek/deepseek-v4-flash-0731': {
+    contextLimit: 1_048_576,
+    inputUsdPerMillion: 0.0798,
+    outputUsdPerMillion: 0.1596,
+  },
   'qwen/qwen3.6-plus': {
     contextLimit: 1_000_000,
     inputUsdPerMillion: 0.325,

@@ -822,7 +822,7 @@ function getOpenApiSpec(): object {
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/TelemetryResponse' },
-                  example: { calls: 15, errors: 0, promptTokens: 45000, completionTokens: 12000, totalTokens: 57000, costUsd: 0.085, pricedCalls: 15, lastModel: 'qwen/qwen3.6-plus', lastLatencyMs: 3200, lastContextPct: 45.2, lastInputTokens: 3500 },
+                  example: { calls: 15, errors: 0, promptTokens: 45000, completionTokens: 12000, totalTokens: 57000, costUsd: 0.085, pricedCalls: 15, lastModel: 'deepseek/deepseek-v4-flash-0731', lastLatencyMs: 3200, lastContextPct: 45.2, lastInputTokens: 3500 },
                 },
               },
             },

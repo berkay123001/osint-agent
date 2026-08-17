@@ -36,11 +36,16 @@ npx tsx src/tools/agentCli.ts --last
 
 ## Multi-Agent Mimarisi
 
-| Ajan | Model | Sorumluluk |
-|------|-------|------------|
-| Supervisor | `qwen/qwen3.5-plus-02-15` | Routing, kullanıcı iletişimi, graf sorguları |
-| IdentityAgent | `qwen/qwen3.5-flash-02-23` | Kişi/username/email/GitHub araştırması |
-| MediaAgent | `qwen/qwen3.5-flash-02-23` | Görsel doğrulama, metadata, fact-check |
+Tüm ajanlar tek model + tek provider kullanır: `deepseek/deepseek-v4-flash-0731` @ **Baidu**
+(`src/lib/openrouterRouting.ts` — `provider.only: ['baidu']`, `allow_fallbacks: false`).
+
+| Ajan | Sorumluluk |
+|------|------------|
+| Supervisor | Routing, kullanıcı iletişimi, graf sorguları |
+| IdentityAgent | Kişi/username/email/GitHub araştırması |
+| MediaAgent | Görsel doğrulama, metadata, fact-check |
+| AcademicAgent | Makale taraması, atıf analizi |
+| StrategyAgent | Alt-ajan rapor denetimi |
 
 ---
 

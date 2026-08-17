@@ -3,8 +3,8 @@
  *
  * Tests our own deterministic error-handling paths, not LLM decisions:
  *   - 429 rate limit → retry
- *   - DataInspectionFailed → Gemini fallback (successful)
- *   - DataInspectionFailed → Gemini fallback also fails → graceful return
+ *   - DataInspectionFailed → fallback model retry (successful)
+ *   - DataInspectionFailed → fallback also fails → graceful return
  *   - 502 transient error → retry
  *   - Unknown error → throw
  */
@@ -340,8 +340,6 @@ test('response-body 502 with tool history — synthesizes a truncated recovery r
   const client = makeMockClient([
     errorBody,
     () => { throw new Error('fallback one failed'); },
-    () => { throw new Error('fallback two failed'); },
-    () => { throw new Error('fallback three failed'); },
     () => makeSuccessResponse(recoveredReport),
   ]);
 
@@ -387,8 +385,6 @@ test('response-body 502 recovery uses array-form tool content as evidence', asyn
   const client = makeMockClient([
     errorBody,
     () => { throw new Error('fallback one failed'); },
-    () => { throw new Error('fallback two failed'); },
-    () => { throw new Error('fallback three failed'); },
     () => makeSuccessResponse('Recovered report from array-form tool content with enough detail to pass the acceptance threshold.'),
   ]);
 
@@ -422,8 +418,6 @@ test('response-body 502 with only tool-error history — throws instead of synth
   const client = makeMockClient([
     errorBody,
     () => { throw new Error('fallback one failed'); },
-    () => { throw new Error('fallback two failed'); },
-    () => { throw new Error('fallback three failed'); },
   ]);
 
   await assert.rejects(
@@ -465,7 +459,7 @@ test('response-body 502 recovery keeps the original task constraints in the clea
         create: async (request: { messages?: Array<{ role: string; content?: string | null }> }) => {
           callCount++;
           if (callCount === 1) return errorBody();
-          if (callCount <= 4) throw new Error('fallback failed');
+          if (callCount === 2) throw new Error('fallback failed');
           recoveryRequest = request;
           return makeSuccessResponse('Recovered report with preserved constraints and evidence rules.');
         },
@@ -519,7 +513,7 @@ test('response-body 502 recovery uses the last external user task instead of lat
         create: async (request: { messages?: Array<{ role: string; content?: string | null }> }) => {
           callCount++;
           if (callCount === 1) return errorBody();
-          if (callCount <= 4) throw new Error('fallback failed');
+          if (callCount === 2) throw new Error('fallback failed');
           recoveryRequest = request;
           return makeSuccessResponse('Recovered report for the original user task with enough detail to pass the recovery acceptance threshold.');
         },
@@ -567,7 +561,7 @@ test('response-body 502 recovery ignores later tool-diversity control prompts', 
         create: async (request: { messages?: Array<{ role: string; content?: string | null }> }) => {
           callCount++;
           if (callCount === 1) return errorBody();
-          if (callCount <= 4) throw new Error('fallback failed');
+          if (callCount === 2) throw new Error('fallback failed');
           recoveryRequest = request;
           return makeSuccessResponse('Recovered report for the original investigation task with enough detail to pass the acceptance threshold.');
         },
@@ -615,7 +609,7 @@ test('response-body 502 recovery ignores later forced-text control prompts', asy
         create: async (request: { messages?: Array<{ role: string; content?: string | null }> }) => {
           callCount++;
           if (callCount === 1) return errorBody();
-          if (callCount <= 4) throw new Error('fallback failed');
+          if (callCount === 2) throw new Error('fallback failed');
           recoveryRequest = request;
           return makeSuccessResponse('Recovered report for the original investigation task with enough detail to pass the acceptance threshold.');
         },
@@ -663,7 +657,7 @@ test('response-body 502 recovery ignores later strategy-review control prompts',
         create: async (request: { messages?: Array<{ role: string; content?: string | null }> }) => {
           callCount++;
           if (callCount === 1) return errorBody();
-          if (callCount <= 4) throw new Error('fallback failed');
+          if (callCount === 2) throw new Error('fallback failed');
           recoveryRequest = request;
           return makeSuccessResponse('Recovered report for the original investigation task with enough detail to pass the acceptance threshold.');
         },
@@ -710,7 +704,7 @@ test('response-body 502 recovery keeps JSON-prefixed real user tasks', async () 
         create: async (request: { messages?: Array<{ role: string; content?: string | null }> }) => {
           callCount++;
           if (callCount === 1) return errorBody();
-          if (callCount <= 4) throw new Error('fallback failed');
+          if (callCount === 2) throw new Error('fallback failed');
           recoveryRequest = request;
           return makeSuccessResponse('Recovered JSON-oriented report with enough detail to pass the acceptance threshold.');
         },
@@ -753,7 +747,7 @@ test('response-body 502 recovery strips think blocks before returning the synthe
         create: async () => {
           callCount++;
           if (callCount === 1) return errorBody();
-          if (callCount <= 4) throw new Error('fallback failed');
+          if (callCount === 2) throw new Error('fallback failed');
           return makeSuccessResponse('<think>internal reasoning</think>Recovered report after stripping think blocks with enough detail to pass the acceptance threshold.');
         },
       },
