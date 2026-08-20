@@ -1,0 +1,3 @@
+## 2023-10-27 - BloomFilter Javascript Bitwise Ops Beware
+**Learning:** Bitwise operations in JavaScript (like `>>` and `|`) treat operands as 32-bit *signed* integers. When optimizing large indices (like those used in Bloom filters hashing functions, which use `>>> 0` for unsigned), using `>>` instead of `>>>` causes negative index evaluations for values > `2^31 - 1`, leading to completely broken arrays (out of bound string keys set instead of binary array interaction).
+**Action:** When replacing division (`Math.floor(x / y)`) with a bitshift for array indices in JS, always use the unsigned right shift (`>>>`) to ensure safety against large unsigned numbers.

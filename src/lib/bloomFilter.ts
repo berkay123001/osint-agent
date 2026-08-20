@@ -77,34 +77,15 @@ export class BloomFilter {
     return hash;
   }
 
-  /**
-   * Generate k bit positions via double hashing:
-   *   pos_i = (h1 + i·h2) mod m
-   */
-  private positions(item: string): number[] {
-    const h1 = BloomFilter.fnv1a(item);
-    const h2 = BloomFilter.djb2(item) | 1; // ensure h2 is odd (coprime to m for full coverage)
-    const result: number[] = [];
-    for (let i = 0; i < this.k; i++) {
-      result.push(((h1 + i * h2) >>> 0) % this.m);
-    }
-    return result;
-  }
-
-  private setBit(pos: number): void {
-    this.bits[Math.floor(pos / 8)] |= 1 << pos % 8;
-  }
-
-  private getBit(pos: number): boolean {
-    return (this.bits[Math.floor(pos / 8)] & (1 << pos % 8)) !== 0;
-  }
-
   // ── Public API ────────────────────────────────────────────────────────────
 
   /** Add an item to the filter. */
   add(item: string): void {
-    for (const pos of this.positions(item)) {
-      this.setBit(pos);
+    const h1 = BloomFilter.fnv1a(item);
+    const h2 = BloomFilter.djb2(item) | 1; // ensure h2 is odd (coprime to m for full coverage)
+    for (let i = 0; i < this.k; i++) {
+      const pos = ((h1 + i * h2) >>> 0) % this.m;
+      this.bits[pos >>> 3] |= 1 << (pos & 7);
     }
     this.count++;
   }
@@ -116,7 +97,15 @@ export class BloomFilter {
    * - `true`  → item **probably** in set (false positive rate ≈ configured rate)
    */
   mightContain(item: string): boolean {
-    return this.positions(item).every(pos => this.getBit(pos));
+    const h1 = BloomFilter.fnv1a(item);
+    const h2 = BloomFilter.djb2(item) | 1;
+    for (let i = 0; i < this.k; i++) {
+      const pos = ((h1 + i * h2) >>> 0) % this.m;
+      if ((this.bits[pos >>> 3] & (1 << (pos & 7))) === 0) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /** Number of times `add()` was called (counts duplicates). */
@@ -139,15 +128,31 @@ export class BloomFilter {
    * Pr[fp] ≈ (bitsSet / m)^k
    */
   get estimatedFalsePositiveRate(): number {
+    // 256-element lookup table for 8-bit popcount is faster than a while loop
+    const popcountTable = BloomFilter.getPopcountTable();
     let bitsSet = 0;
-    for (const byte of this.bits) {
-      let n = byte;
-      while (n) {
-        bitsSet += n & 1;
-        n >>>= 1;
-      }
+    for (let i = 0; i < this.bits.length; i++) {
+      bitsSet += popcountTable[this.bits[i]];
     }
     return Math.pow(bitsSet / this.m, this.k);
+  }
+
+  private static popcountTableCache: Uint8Array | null = null;
+  private static getPopcountTable(): Uint8Array {
+    if (!BloomFilter.popcountTableCache) {
+      const table = new Uint8Array(256);
+      for (let i = 0; i < 256; i++) {
+        let count = 0;
+        let n = i;
+        while (n) {
+          count += n & 1;
+          n >>>= 1;
+        }
+        table[i] = count;
+      }
+      BloomFilter.popcountTableCache = table;
+    }
+    return BloomFilter.popcountTableCache;
   }
 
   // ── Serialization ─────────────────────────────────────────────────────────
