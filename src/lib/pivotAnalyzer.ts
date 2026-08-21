@@ -74,70 +74,95 @@ export async function findUnexploredPivots(username: string): Promise<PivotAnaly
   }
 
   // 1. Email pivot — REGISTERED_ON kontrolü
-  for (const email of known.emails) {
-    const hasRegistration = await hasBeenPivoted(email, 'REGISTERED_ON')
+  const regPromises = known.emails.map(async (email) => {
+    const hasRegistration = await hasBeenPivoted(email, 'REGISTERED_ON');
     if (!hasRegistration) {
-      suggestions.push({
+      return {
         type: 'email_registration',
         target: email,
         tool: 'check_email_registrations',
         priority: 'high',
         reason: `"${email}" bulundu ama platform kayıtları (Holehe) kontrol edilmedi`,
-      })
+      } as PivotSuggestion;
     }
-  }
+    return null;
+  });
 
   // 2. Email pivot — LEAKED_IN kontrolü
-  for (const email of known.emails) {
-    const hasBreach = await hasBeenPivoted(email, 'LEAKED_IN')
-    // NOT_LEAKED da kabul edilebilir (önceden kontrol edilmiş)
-    const hasNotLeaked = await hasBeenPivoted(email, 'NOT_LEAKED')
+  const breachPromises = known.emails.map(async (email) => {
+    const [hasBreach, hasNotLeaked] = await Promise.all([
+      hasBeenPivoted(email, 'LEAKED_IN'),
+      hasBeenPivoted(email, 'NOT_LEAKED')
+    ]);
     if (!hasBreach && !hasNotLeaked) {
-      suggestions.push({
+      return {
         type: 'email_breach',
         target: email,
         tool: 'check_breaches',
         priority: 'high',
         reason: `"${email}" veri sızıntılarında kontrol edilmedi`,
-      })
+      } as PivotSuggestion;
     }
-  }
+    return null;
+  });
 
   // 3. Website scrape kontrolü
-  for (const website of known.websites) {
-    const hasScraped = await hasBeenPivoted(website, 'SCRAPE_FOUND')
+  const scrapePromises = known.websites.map(async (website) => {
+    const hasScraped = await hasBeenPivoted(website, 'SCRAPE_FOUND');
     if (!hasScraped && !website.includes('github.com')) {
-      suggestions.push({
+      return {
         type: 'scrape_website',
         target: website,
         tool: 'scrape_profile',
         priority: 'medium',
         reason: `"${website}" henüz scrape edilmedi — email, kripto cüzdan veya başka linkler olabilir`,
-      })
+      } as PivotSuggestion;
     }
-  }
+    return null;
+  });
 
   // 4. Twitter handle kontrolü
   const twitterHandles = connections
     .filter(c => c.relation === 'TWITTER_ACCOUNT')
-    .map(c => c.to)
+    .map(c => c.to);
 
-  for (const handle of twitterHandles) {
-    // Twitter profili çekilmiş mi? (scrapling stealth)
-    const handleConnections = await getConnections(handle)
+  const twitterPromises = twitterHandles.map(async (handle) => {
+    const handleConnections = await getConnections(handle);
     const hasTwitterData = handleConnections.some(c =>
       c.source === 'nitter' || c.source === 'scrapling-stealth' || c.source === 'scrapling-dynamic'
-    )
+    );
     if (!hasTwitterData) {
-      suggestions.push({
+      return {
         type: 'twitter_profile',
         target: handle,
         tool: 'nitter_profile',
         priority: 'medium',
         reason: `Twitter handle "@${handle}" bulundu ama profil bilgisi çekilmedi`,
-      })
+      } as PivotSuggestion;
     }
-  }
+    return null;
+  });
+
+  // Resolve all promises concurrently
+  const [regResults, breachResults, scrapeResults, twitterResults] = await Promise.all([
+    Promise.all(regPromises),
+    Promise.all(breachPromises),
+    Promise.all(scrapePromises),
+    Promise.all(twitterPromises)
+  ]);
+
+  const addSuggestions = (results: (PivotSuggestion | null)[]) => {
+    for (const result of results) {
+      if (result) {
+        suggestions.push(result);
+      }
+    }
+  };
+
+  addSuggestions(regResults);
+  addSuggestions(breachResults);
+  addSuggestions(scrapeResults);
+  addSuggestions(twitterResults);
 
   // 5. Sherlock profillerinin doğrulaması
   const profileCount = stats.profiles
