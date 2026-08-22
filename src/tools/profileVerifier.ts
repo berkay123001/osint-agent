@@ -252,53 +252,54 @@ export async function verifySherlockProfiles(
   unverified: number
   skipped: number
 }> {
-  const results: VerificationResult[] = []
   let verifyCount = 0
+  const promises: Promise<VerificationResult>[] = []
 
   for (const p of profiles) {
     if (SKIP_PLATFORMS.has(p.platform)) {
-      results.push({
+      promises.push(Promise.resolve({
         platform: p.platform,
         url: p.url,
         verified: false,
         confidence: 'medium',
         matchedIndicators: [],
         error: 'Platform doğrulamaya uygun değil',
-      })
+      }))
       continue
     }
 
     // Kota sınırı
     if (verifyCount >= maxVerify) {
-      results.push({
+      promises.push(Promise.resolve({
         platform: p.platform,
         url: p.url,
         verified: false,
         confidence: 'medium',
         matchedIndicators: [],
         error: 'Doğrulama limiti aşıldı',
-      })
+      }))
       continue
     }
 
     // Öncelikli platformlar ilk sırada
     const isPriority = VERIFIABLE_PLATFORMS.has(p.platform)
     if (!isPriority && verifyCount >= Math.ceil(maxVerify / 2)) {
-      results.push({
+      promises.push(Promise.resolve({
         platform: p.platform,
         url: p.url,
         verified: false,
         confidence: 'medium',
         matchedIndicators: [],
         error: 'Öncelik sınırına takıldı (Atlandı)'
-      })
+      }))
       continue
     }
 
-    const result = await verifyProfile(p.platform, p.url, known)
-    results.push(result)
+    promises.push(verifyProfile(p.platform, p.url, known))
     verifyCount++
   }
+
+  const results = await Promise.all(promises)
 
   return {
     results,
