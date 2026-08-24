@@ -113,13 +113,10 @@ function inferPhase(controlMessages: string[], toolCallCount: number): string {
 }
 
 export function buildToolCacheKey(toolName: string, args: Record<string, unknown>): string {
-  const sortedArgs = Object.keys(args)
-    .sort()
-    .reduce<Record<string, unknown>>((acc, key) => {
-      acc[key] = args[key]
-      return acc
-    }, {})
-  return `${toolName}:${stableSerialize(sortedArgs)}`
+  // Optimization: stableSerialize inherently sorts object keys.
+  // We can skip the redundant Object.keys().sort().reduce() step here
+  // to avoid unnecessary object allocation and iteration.
+  return `${toolName}:${stableSerialize(args)}`
 }
 
 function createEmptySession(agentName: string): AgentSessionSnapshot {

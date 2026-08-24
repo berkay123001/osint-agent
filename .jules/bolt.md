@@ -1,0 +1,3 @@
+## 2026-08-24 - [Redundant object sorting before stable serialization]
+**Learning:** [The codebase's `buildToolCacheKey` function was manually sorting object keys using `Object.keys().sort().reduce()` before passing the result to a custom `stableSerialize` function. However, the `stableSerialize` function internally recursively sorts keys using `Object.entries().sort()`. This redundant sorting is a common anti-pattern when developers add serialization layers without checking the underlying implementation details, leading to unnecessary object allocations and CPU overhead on every tool call.]
+**Action:** [Always inspect utility functions like `stableSerialize` to see what guarantees they already provide before wrapping them in additional normalization logic.]
