@@ -278,13 +278,10 @@ export async function autoVisualIntel(
   sections.push(`**Profiles scanned:** ${profileUrls.length}`);
   sections.push(`**Face analysis:** ${useDeepFace ? 'Active (DeepFace/Facenet)' : 'Disabled (container not running)'}\n`);
 
-  // Analyse each profile individually
-  const results: VisualIntelResult[] = [];
-
-  for (const url of profileUrls) {
-    const result = await analyzeSingleProfile(url, useDeepFace);
-    results.push(result);
-  }
+  // Analyse each profile individually (concurrently for performance)
+  const results: VisualIntelResult[] = await Promise.all(
+    profileUrls.map(url => analyzeSingleProfile(url, useDeepFace))
+  );
 
   // Individual results
   for (const r of results) {
