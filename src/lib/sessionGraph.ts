@@ -843,13 +843,31 @@ export function pairDetailEventsToInvocations(
     .filter((event): event is Extract<SessionGraphReplayEvent, { type: 'detail' }> => event.type === 'detail')
     .map(event => ({ ...event, matched: false }))
 
-  return invocations.map((invocation) => {
-    let matchedEvent = invocation.toolCallId
-      ? detailEvents.find(event => !event.matched && event.toolCallId === invocation.toolCallId)
-      : undefined
+  const eventsByToolCallId = new Map<string, typeof detailEvents[0][]>()
+  const eventsByToolName = new Map<string, typeof detailEvents[0][]>()
 
-    if (!matchedEvent) {
-      matchedEvent = detailEvents.find(event => !event.matched && event.toolName === invocation.toolName)
+  for (const event of detailEvents) {
+    if (event.toolCallId) {
+      if (!eventsByToolCallId.has(event.toolCallId)) eventsByToolCallId.set(event.toolCallId, [])
+      eventsByToolCallId.get(event.toolCallId)!.push(event)
+    }
+    if (event.toolName) {
+      if (!eventsByToolName.has(event.toolName)) eventsByToolName.set(event.toolName, [])
+      eventsByToolName.get(event.toolName)!.push(event)
+    }
+  }
+
+  return invocations.map((invocation) => {
+    let matchedEvent: typeof detailEvents[0] | undefined
+
+    if (invocation.toolCallId) {
+      const candidates = eventsByToolCallId.get(invocation.toolCallId)
+      if (candidates) matchedEvent = candidates.find(event => !event.matched)
+    }
+
+    if (!matchedEvent && invocation.toolName) {
+      const candidates = eventsByToolName.get(invocation.toolName)
+      if (candidates) matchedEvent = candidates.find(event => !event.matched)
     }
 
     if (matchedEvent) matchedEvent.matched = true
