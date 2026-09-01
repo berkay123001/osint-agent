@@ -59,18 +59,23 @@ export async function mergeNode(
   label: string,
   properties: Record<string, string>,
   confidenceScore?: number  // C_v skoru (0-1), verilirse node property olarak yazılır
-): Promise<void> {
+): Promise<{ nodesCreated: number; relsCreated: number }> {
   const session = getDriver().session()
   try {
     const key = properties.value || properties.name || Object.values(properties)[0]
     const props = confidenceScore !== undefined
       ? { ...properties, confidence: confidenceScore }
       : properties
-    await session.run(
+    const result = await session.run(
       `MERGE (n:${sanitizeLabel(label)} {value: $key})
        SET n += $props, n.updatedAt = datetime()`,
       { key, props }
     )
+    const updates = result.summary.counters.updates()
+    return {
+      nodesCreated: updates.nodesCreated || 0,
+      relsCreated: updates.relationshipsCreated || 0
+    }
   } finally {
     await session.close()
   }
@@ -88,14 +93,14 @@ export async function mergeRelation(
   relationType: string,
   meta?: { source?: string; confidence?: ConfidenceLevel },
   confidenceScore?: number  // C_v sayısal skoru (0-1), verilirse ilişki property'si olarak eklenir
-): Promise<void> {
+): Promise<{ nodesCreated: number; relsCreated: number }> {
   const session = getDriver().session()
   try {
     const hasScore = confidenceScore !== undefined
     const setClause = meta
       ? `, r.source = $source, r.confidence = $confidence${hasScore ? ', r.confidence_score = $confidenceScore' : ''}, r.updatedAt = datetime()`
       : `${hasScore ? ', r.confidence_score = $confidenceScore' : ''}, r.updatedAt = datetime()`
-    await session.run(
+    const result = await session.run(
       `MERGE (a:${sanitizeLabel(fromLabel)} {value: $fromVal})
        MERGE (b:${sanitizeLabel(toLabel)} {value: $toVal})
        MERGE (a)-[r:${sanitizeLabel(relationType)}]->(b)
@@ -108,6 +113,11 @@ export async function mergeRelation(
         ...(hasScore ? { confidenceScore } : {}),
       }
     )
+    const updates = result.summary.counters.updates()
+    return {
+      nodesCreated: updates.nodesCreated || 0,
+      relsCreated: updates.relationshipsCreated || 0
+    }
   } finally {
     await session.close()
   }
@@ -310,7 +320,13 @@ export async function writeOsintToGraph(
   },
   source: string = 'unknown'
 ): Promise<{ nodesCreated: number; relsCreated: number }> {
-  const beforeStats = await getGraphStats()
+  let nodesCreated = 0
+  let relsCreated = 0
+
+  function addStats(stats: { nodesCreated: number; relsCreated: number }) {
+    nodesCreated += stats.nodesCreated
+    relsCreated += stats.relsCreated
+  }
 
   // Confidence: kaynak-bazlı otomatik atama
   const confidence = sourceToConfidence(source)
@@ -321,56 +337,55 @@ export async function writeOsintToGraph(
   if (data.avatarUrl) {
     usernameProps.avatarUrl = data.avatarUrl
   }
-  await mergeNode('Username', usernameProps)
+  addStats(await mergeNode('Username', usernameProps))
 
   // Emails
   for (const email of data.emails || []) {
-    await mergeNode('Email', { value: email })
-    await mergeRelation('Username', seedUsername, 'Email', email, 'USES_EMAIL', meta)
+    addStats(await mergeNode('Email', { value: email }))
+    addStats(await mergeRelation('Username', seedUsername, 'Email', email, 'USES_EMAIL', meta))
   }
 
   // Platforms
   for (const p of data.platforms || []) {
-    await mergeNode('Platform', { value: p.platform })
-    await mergeNode('Profile', { value: p.url, platform: p.platform })
-    await mergeRelation('Username', seedUsername, 'Profile', p.url, 'HAS_PROFILE', meta)
-    await mergeRelation('Profile', p.url, 'Platform', p.platform, 'ON_PLATFORM', meta)
+    addStats(await mergeNode('Platform', { value: p.platform }))
+    addStats(await mergeNode('Profile', { value: p.url, platform: p.platform }))
+    addStats(await mergeRelation('Username', seedUsername, 'Profile', p.url, 'HAS_PROFILE', meta))
+    addStats(await mergeRelation('Profile', p.url, 'Platform', p.platform, 'ON_PLATFORM', meta))
   }
 
   // Real name
   if (data.realName) {
-    await mergeNode('Person', { value: data.realName })
-    await mergeRelation('Username', seedUsername, 'Person', data.realName, 'REAL_NAME', meta)
+    addStats(await mergeNode('Person', { value: data.realName }))
+    addStats(await mergeRelation('Username', seedUsername, 'Person', data.realName, 'REAL_NAME', meta))
   }
 
   // Location
   if (data.location) {
-    await mergeNode('Location', { value: data.location })
-    await mergeRelation('Username', seedUsername, 'Location', data.location, 'LOCATED_IN', meta)
+    addStats(await mergeNode('Location', { value: data.location }))
+    addStats(await mergeRelation('Username', seedUsername, 'Location', data.location, 'LOCATED_IN', meta))
   }
 
   // Company
   if (data.company) {
-    await mergeNode('Organization', { value: data.company })
-    await mergeRelation('Username', seedUsername, 'Organization', data.company, 'WORKS_AT', meta)
+    addStats(await mergeNode('Organization', { value: data.company }))
+    addStats(await mergeRelation('Username', seedUsername, 'Organization', data.company, 'WORKS_AT', meta))
   }
 
   // Twitter
   if (data.twitter) {
-    await mergeNode('Username', { value: data.twitter })
-    await mergeRelation('Username', seedUsername, 'Username', data.twitter, 'TWITTER_ACCOUNT', meta)
+    addStats(await mergeNode('Username', { value: data.twitter }))
+    addStats(await mergeRelation('Username', seedUsername, 'Username', data.twitter, 'TWITTER_ACCOUNT', meta))
   }
 
   // Blog
   if (data.blog) {
-    await mergeNode('Website', { value: data.blog })
-    await mergeRelation('Username', seedUsername, 'Website', data.blog, 'OWNS_WEBSITE', meta)
+    addStats(await mergeNode('Website', { value: data.blog }))
+    addStats(await mergeRelation('Username', seedUsername, 'Website', data.blog, 'OWNS_WEBSITE', meta))
   }
 
-  const afterStats = await getGraphStats()
   return {
-    nodesCreated: Math.max(afterStats.nodes - beforeStats.nodes, 0),
-    relsCreated: Math.max(afterStats.relationships - beforeStats.relationships, 0),
+    nodesCreated,
+    relsCreated
   }
 }
 
@@ -393,31 +408,37 @@ export async function writeEmailRegistrations(
   services: Array<{ name: string; emailrecovery?: string | null; phoneNumber?: string | null }>,
   source: string = 'holehe'
 ): Promise<{ nodesCreated: number; relsCreated: number }> {
-  const beforeStats = await getGraphStats()
+  let nodesCreated = 0
+  let relsCreated = 0
+
+  function addStats(stats: { nodesCreated: number; relsCreated: number }) {
+    nodesCreated += stats.nodesCreated
+    relsCreated += stats.relsCreated
+  }
+
   const confidence = sourceToConfidence(source)
   const meta = { source, confidence }
 
-  await mergeNode('Email', { value: email })
+  addStats(await mergeNode('Email', { value: email }))
 
   for (const s of services) {
-    await mergeNode('Platform', { value: s.name })
-    await mergeRelation('Email', email, 'Platform', s.name, 'REGISTERED_ON', meta)
+    addStats(await mergeNode('Platform', { value: s.name }))
+    addStats(await mergeRelation('Email', email, 'Platform', s.name, 'REGISTERED_ON', meta))
 
     // Recovery email veya telefon varsa ekstra node oluştur
     if (s.emailrecovery && s.emailrecovery !== 'null') {
-      await mergeNode('Email', { value: s.emailrecovery })
-      await mergeRelation('Email', email, 'Email', s.emailrecovery, 'RECOVERY_EMAIL', meta)
+      addStats(await mergeNode('Email', { value: s.emailrecovery }))
+      addStats(await mergeRelation('Email', email, 'Email', s.emailrecovery, 'RECOVERY_EMAIL', meta))
     }
     if (s.phoneNumber && s.phoneNumber !== 'null') {
-      await mergeNode('Phone', { value: s.phoneNumber })
-      await mergeRelation('Email', email, 'Phone', s.phoneNumber, 'LINKED_PHONE', meta)
+      addStats(await mergeNode('Phone', { value: s.phoneNumber }))
+      addStats(await mergeRelation('Email', email, 'Phone', s.phoneNumber, 'LINKED_PHONE', meta))
     }
   }
 
-  const afterStats = await getGraphStats()
   return {
-    nodesCreated: Math.max(afterStats.nodes - beforeStats.nodes, 0),
-    relsCreated: Math.max(afterStats.relationships - beforeStats.relationships, 0),
+    nodesCreated,
+    relsCreated
   }
 }
 
@@ -430,15 +451,22 @@ export async function writeBreachData(
   breaches: Array<{ name: string; domain: string; breachDate: string; dataClasses: string[] }>,
   source: string = 'hibp'
 ): Promise<{ nodesCreated: number; relsCreated: number }> {
-  const beforeStats = await getGraphStats()
+  let nodesCreated = 0
+  let relsCreated = 0
+
+  function addStats(stats: { nodesCreated: number; relsCreated: number }) {
+    nodesCreated += stats.nodesCreated
+    relsCreated += stats.relsCreated
+  }
+
   const confidence = sourceToConfidence(source)
   const meta = { source, confidence }
 
-  await mergeNode('Email', { value: email })
+  addStats(await mergeNode('Email', { value: email }))
 
   for (const b of breaches) {
-    await mergeNode('Breach', { value: b.name, domain: b.domain, breachDate: b.breachDate })
-    await mergeRelation('Email', email, 'Breach', b.name, 'LEAKED_IN', meta)
+    addStats(await mergeNode('Breach', { value: b.name, domain: b.domain, breachDate: b.breachDate }))
+    addStats(await mergeRelation('Email', email, 'Breach', b.name, 'LEAKED_IN', meta))
 
     // Sızıntıdaki veri türlerini property olarak ekle
     const session = getDriver().session()
@@ -453,10 +481,9 @@ export async function writeBreachData(
     }
   }
 
-  const afterStats = await getGraphStats()
   return {
-    nodesCreated: Math.max(afterStats.nodes - beforeStats.nodes, 0),
-    relsCreated: Math.max(afterStats.relationships - beforeStats.relationships, 0),
+    nodesCreated,
+    relsCreated
   }
 }
 
@@ -470,7 +497,14 @@ export async function writeFollowingConnections(
   following: Array<{ username: string; name: string | null; bio: string | null; blog: string | null; location: string | null; followers: number; skipped: boolean }>,
   source: string = 'github_api'
 ): Promise<{ nodesCreated: number; relsCreated: number }> {
-  const beforeStats = await getGraphStats()
+  let nodesCreated = 0
+  let relsCreated = 0
+
+  function addStats(stats: { nodesCreated: number; relsCreated: number }) {
+    nodesCreated += stats.nodesCreated
+    relsCreated += stats.relsCreated
+  }
+
   const meta = { source, confidence: sourceToConfidence(source) }
 
   for (const f of following) {
@@ -482,20 +516,19 @@ export async function writeFollowingConnections(
     props.followerCount = String(f.followers)
     props.osintPriority = f.skipped ? 'low' : 'high'
 
-    await mergeNode('Username', props)
-    await mergeRelation('Username', username, 'Username', f.username, 'FOLLOWS', meta)
+    addStats(await mergeNode('Username', props))
+    addStats(await mergeRelation('Username', username, 'Username', f.username, 'FOLLOWS', meta))
 
     // Blog link varsa Website node'u olarak bağla
     if (f.blog && (f.blog.startsWith('http://') || f.blog.startsWith('https://'))) {
-      await mergeNode('Website', { value: f.blog })
-      await mergeRelation('Username', f.username, 'Website', f.blog, 'OWNS_WEBSITE', meta)
+      addStats(await mergeNode('Website', { value: f.blog }))
+      addStats(await mergeRelation('Username', f.username, 'Website', f.blog, 'OWNS_WEBSITE', meta))
     }
   }
 
-  const afterStats = await getGraphStats()
   return {
-    nodesCreated: Math.max(afterStats.nodes - beforeStats.nodes, 0),
-    relsCreated: Math.max(afterStats.relationships - beforeStats.relationships, 0),
+    nodesCreated,
+    relsCreated
   }
 }
 
@@ -512,28 +545,34 @@ export async function writeScrapeData(
   },
   source: string = 'firecrawl'
 ): Promise<{ nodesCreated: number; relsCreated: number }> {
-  const beforeStats = await getGraphStats()
+  let nodesCreated = 0
+  let relsCreated = 0
+
+  function addStats(stats: { nodesCreated: number; relsCreated: number }) {
+    nodesCreated += stats.nodesCreated
+    relsCreated += stats.relsCreated
+  }
+
   const meta = { source, confidence: sourceToConfidence(source) }
 
-  await mergeNode('Website', { value: profileUrl })
+  addStats(await mergeNode('Website', { value: profileUrl }))
 
   for (const email of data.emails) {
-    await mergeNode('Email', { value: email })
-    await mergeRelation('Website', profileUrl, 'Email', email, 'SCRAPE_FOUND', meta)
+    addStats(await mergeNode('Email', { value: email }))
+    addStats(await mergeRelation('Website', profileUrl, 'Email', email, 'SCRAPE_FOUND', meta))
   }
   for (const wallet of data.cryptoWallets) {
-    await mergeNode('CryptoWallet', { value: wallet })
-    await mergeRelation('Website', profileUrl, 'CryptoWallet', wallet, 'SCRAPE_FOUND', meta)
+    addStats(await mergeNode('CryptoWallet', { value: wallet }))
+    addStats(await mergeRelation('Website', profileUrl, 'CryptoWallet', wallet, 'SCRAPE_FOUND', meta))
   }
   for (const hint of data.usernameHints) {
-    await mergeNode('Username', { value: hint })
-    await mergeRelation('Website', profileUrl, 'Username', hint, 'SCRAPE_FOUND', meta)
+    addStats(await mergeNode('Username', { value: hint }))
+    addStats(await mergeRelation('Website', profileUrl, 'Username', hint, 'SCRAPE_FOUND', meta))
   }
 
-  const afterStats = await getGraphStats()
   return {
-    nodesCreated: Math.max(afterStats.nodes - beforeStats.nodes, 0),
-    relsCreated: Math.max(afterStats.relationships - beforeStats.relationships, 0),
+    nodesCreated,
+    relsCreated
   }
 }
 
@@ -548,17 +587,22 @@ export async function mergeSameAsRelation(
   toValue: string,
   evidence: string,
   source: string
-): Promise<void> {
+): Promise<{ nodesCreated: number; relsCreated: number }> {
   const confidence = sourceToConfidence(source)
   const session = getDriver().session()
   try {
-    await session.run(
+    const result = await session.run(
       `MERGE (a:${sanitizeLabel(fromLabel)} {value: $fromVal})
        MERGE (b:${sanitizeLabel(toLabel)} {value: $toVal})
        MERGE (a)-[r:SAME_AS]->(b)
        SET r.evidence = $evidence, r.source = $source, r.confidence = $confidence, r.updatedAt = datetime()`,
       { fromVal: fromValue, toVal: toValue, evidence, source, confidence }
     )
+    const updates = result.summary.counters.updates()
+    return {
+      nodesCreated: updates.nodesCreated || 0,
+      relsCreated: updates.relationshipsCreated || 0
+    }
   } finally {
     await session.close()
   }
@@ -695,7 +739,14 @@ export async function writeFinding(
     source?: string
   }
 ): Promise<{ nodesCreated: number; relsCreated: number }> {
-  const before = await getGraphStats()
+  let nodesCreated = 0
+  let relsCreated = 0
+
+  function addStats(stats: { nodesCreated: number; relsCreated: number }) {
+    nodesCreated += stats.nodesCreated
+    relsCreated += stats.relsCreated
+  }
+
   const meta = {
     source: finding.source ?? 'supervisor_llm',
     confidence: finding.confidence ?? 'medium',
@@ -704,20 +755,19 @@ export async function writeFinding(
     (meta as any).evidence = finding.evidence
   }
 
-  await mergeNode(subjectLabel, { value: subjectValue }, finding.confidenceScore)
-  await mergeNode(finding.targetLabel, { value: finding.targetValue })
-  await mergeRelation(
+  addStats(await mergeNode(subjectLabel, { value: subjectValue }, finding.confidenceScore))
+  addStats(await mergeNode(finding.targetLabel, { value: finding.targetValue }))
+  addStats(await mergeRelation(
     subjectLabel, subjectValue,
     finding.targetLabel, finding.targetValue,
     sanitizeRelType(finding.relation),
     meta,
     finding.confidenceScore
-  )
+  ))
 
-  const after = await getGraphStats()
   return {
-    nodesCreated: Math.max(after.nodes - before.nodes, 0),
-    relsCreated: Math.max(after.relationships - before.relationships, 0),
+    nodesCreated,
+    relsCreated
   }
 }
 
@@ -738,26 +788,32 @@ export async function writeCybersecurityNode(
   },
   source?: string
 ): Promise<{ nodesCreated: number; relsCreated: number }> {
-  const before = await getGraphStats()
+  let nodesCreated = 0
+  let relsCreated = 0
+
+  function addStats(stats: { nodesCreated: number; relsCreated: number }) {
+    nodesCreated += stats.nodesCreated
+    relsCreated += stats.relsCreated
+  }
+
   const meta = { source: source ?? 'supervisor_llm', confidence: 'medium' as ConfidenceLevel }
 
   const allProps = { value, ...properties }
-  await mergeNode(nodeType, allProps)
+  addStats(await mergeNode(nodeType, allProps))
 
   if (linkedTo) {
-    await mergeNode(linkedTo.label, { value: linkedTo.value })
-    await mergeRelation(
+    addStats(await mergeNode(linkedTo.label, { value: linkedTo.value }))
+    addStats(await mergeRelation(
       nodeType, value,
       linkedTo.label, linkedTo.value,
       sanitizeRelType(linkedTo.relation),
       meta
-    )
+    ))
   }
 
-  const after = await getGraphStats()
   return {
-    nodesCreated: Math.max(after.nodes - before.nodes, 0),
-    relsCreated: Math.max(after.relationships - before.relationships, 0),
+    nodesCreated,
+    relsCreated
   }
 }
 
@@ -777,21 +833,27 @@ export async function linkEntities(
     source?: string
   }
 ): Promise<{ nodesCreated: number; relsCreated: number }> {
-  const before = await getGraphStats()
+  let nodesCreated = 0
+  let relsCreated = 0
+
+  function addStats(stats: { nodesCreated: number; relsCreated: number }) {
+    nodesCreated += stats.nodesCreated
+    relsCreated += stats.relsCreated
+  }
+
   const meta: Record<string, string> = {
     source: options?.source ?? 'supervisor_llm',
     confidence: options?.confidence ?? 'medium',
   }
   if (options?.evidence) meta.evidence = options.evidence
 
-  await mergeNode(fromLabel, { value: fromValue })
-  await mergeNode(toLabel, { value: toValue })
-  await mergeRelation(fromLabel, fromValue, toLabel, toValue, sanitizeRelType(relation), meta)
+  addStats(await mergeNode(fromLabel, { value: fromValue }))
+  addStats(await mergeNode(toLabel, { value: toValue }))
+  addStats(await mergeRelation(fromLabel, fromValue, toLabel, toValue, sanitizeRelType(relation), meta))
 
-  const after = await getGraphStats()
   return {
-    nodesCreated: Math.max(after.nodes - before.nodes, 0),
-    relsCreated: Math.max(after.relationships - before.relationships, 0),
+    nodesCreated,
+    relsCreated
   }
 }
 
@@ -817,7 +879,8 @@ export async function batchWriteFindings(
     return { nodesCreated: 0, relsCreated: 0, errors: [`Maksimum 30 bulgu gönderilebilir, gelen: ${findings.length}`] }
   }
 
-  const before = await getGraphStats()
+  let nodesCreated = 0
+  let relsCreated = 0
   const errors: string[] = []
   const session = getDriver().session()
 
@@ -838,7 +901,7 @@ export async function batchWriteFindings(
         const nodePropsBTarget: Record<string, unknown> = { value: f.targetValue, updatedAt: 'datetime()' }
         if (f.confidenceScore !== undefined) nodeProps.confidence = f.confidenceScore
 
-        await session.run(
+        const result = await session.run(
           `MERGE (a:${sLabel} {value: $sVal})
            SET a += $aProps
            MERGE (b:${tLabel} {value: $tVal})
@@ -847,6 +910,9 @@ export async function batchWriteFindings(
            SET r += $meta`,
           { sVal: f.subjectValue, tVal: f.targetValue, aProps: nodeProps, meta }
         )
+        const updates = result.summary.counters.updates()
+        nodesCreated += updates.nodesCreated || 0
+        relsCreated += updates.relationshipsCreated || 0
       } catch (e) {
         errors.push(`${f.subjectLabel}:${f.subjectValue} → ${f.targetLabel}:${f.targetValue}: ${(e as Error).message}`)
       }
@@ -855,10 +921,9 @@ export async function batchWriteFindings(
     await session.close()
   }
 
-  const after = await getGraphStats()
   return {
-    nodesCreated: Math.max(after.nodes - before.nodes, 0),
-    relsCreated: Math.max(after.relationships - before.relationships, 0),
+    nodesCreated,
+    relsCreated,
     errors,
   }
 }
